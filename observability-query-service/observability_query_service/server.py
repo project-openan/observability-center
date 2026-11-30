@@ -19,16 +19,13 @@
 """HTTP entry point for the observability workflow query service."""
 
 import json
-import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
+from .config import load_config
 from .repository import WorkflowRepository
 from .service import WorkflowQueryService
-
-HOST = "127.0.0.1"
-PORT = int(os.environ.get("PORT", "8787"))
-DATA_FILE = "dist-plugin/mock-collab-tasks.json"
+from .sources import JaegerSource, OpenSearchSource, PrometheusSource
 
 
 def create_handler(service):
@@ -40,23 +37,29 @@ def create_handler(service):
 
         def do_GET(self):
             segments = self.path_segments()
-            if segments == ["healthz"]:
-                self.send_json(200, service.health())
-            elif self.is_workflow_detail_path(segments):
-                self.send_json_or_not_found(service.get_workflow(segments[4]))
-            else:
-                self.send_json(404, self.route_not_found())
+            try:
+                if segments == ["healthz"]:
+                    self.send_json(200, service.health())
+                elif self.is_workflow_detail_path(segments):
+                    self.send_json_or_not_found(service.get_workflow(segments[4]))
+                else:
+                    self.send_json(404, self.route_not_found())
+            except NotImplementedError as exc:
+                self.send_json(501, not_implemented(exc))
 
         def do_POST(self):
             segments = self.path_segments()
-            if segments == ["api", "v1", "observability", "workflows"]:
-                self.send_json(200, service.list_workflows(self.read_json_body()))
-            elif self.is_signal_path(segments):
-                run_id, signal = segments[4], segments[5]
-                method = getattr(service, f"get_{signal}")
-                self.send_json_or_not_found(method(run_id, self.read_json_body()))
-            else:
-                self.send_json(404, self.route_not_found())
+            try:
+                if segments == ["api", "v1", "observability", "workflows"]:
+                    self.send_json(200, service.list_workflows(self.read_json_body()))
+                elif self.is_signal_path(segments):
+                    run_id, signal = segments[4], segments[5]
+                    method = getattr(service, f"get_{signal}_prom" if signal == "metrics" else f"get_{signal}")
+                    self.send_json_or_not_found(method(run_id, self.read_json_body()))
+                else:
+                    self.send_json(404, self.route_not_found())
+            except NotImplementedError as exc:
+                self.send_json(501, not_implemented(exc))
 
         def is_workflow_detail_path(self, segments):
             return len(segments) == 5 and segments[:4] == ["api", "v1", "observability", "workflows"]
@@ -107,11 +110,32 @@ def create_handler(service):
     return ObservabilityHandler
 
 
+def not_implemented(exc):
+    return {"error": {"code": "NOT_IMPLEMENTED", "message": str(exc)}}
+
+
+def build_service(config):
+    """按配置装配服务：storage 模式创建三个 Source，mock 模式加载录制数据集。"""
+    if config.storage_mode:
+        sources = {
+            "metric": PrometheusSource(config.prom_url, config.timeout_sec),
+            "trace": JaegerSource(config.jaeger_url, config.timeout_sec),
+            "log": OpenSearchSource(config.os_url, config.timeout_sec),
+        }
+        return WorkflowQueryService(sources=sources)
+    repository = WorkflowRepository.from_workspace_file(config.data_file)
+    return WorkflowQueryService(repository=repository)
+
+
 def main():
-    repository = WorkflowRepository.from_workspace_file(DATA_FILE)
-    query_service = WorkflowQueryService(repository)
-    server = ThreadingHTTPServer((HOST, PORT), create_handler(query_service))
-    print(f"Observability query service listening on http://{HOST}:{PORT}")
+    config = load_config()
+    query_service = build_service(config)
+    server = ThreadingHTTPServer((config.host, config.port), create_handler(query_service))
+    mode = "storage" if config.storage_mode else "mock"
+    print(
+        "Observability query service listening on http://%s:%d (mode=%s)"
+        % (config.host, config.port, mode)
+    )
     server.serve_forever()
 
 
