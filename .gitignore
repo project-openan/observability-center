@@ -11,5 +11,8 @@ uv.lock
 # 依赖
 node_modules/
 
+# IDE
+.idea/
+
 # 部署期配置（含查询服务地址，随插件部署但不入库；模板见 runtime-config.template.json）
 runtime-config.json
