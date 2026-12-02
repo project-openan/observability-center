@@ -21,7 +21,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
                     </span>
                 </div>
-                {sel?.id && <IdChip id={sel.id} prefix={sel.kind === 'span' ? 'spanID' : 'log'} tone={sel.kind === 'span' ? 'indigo' : 'blue'} />}
+                {sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone={sel.kind === 'span' ? 'indigo' : 'blue'}/>}
             </div>
             {spanRef && (
                 <div className="obs-spanmeta">
@@ -72,11 +72,11 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         )}
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>日志 ID</th><th>内容</th></tr></thead>
+                        <thead><tr><th>级别</th><th>内容</th></tr></thead>
                         <tbody>
                             {spanLogs.map((l) => (
                                 <tr key={l._index ?? l.body}>
-                                    <td className="obs-prom-mono">log-{l._index ?? '?'}</td>
+                                    <td className={`obs-prom-mono ${l.severity === 'ERROR' ? 'obs-log-err' : ''}`}>{l.severity}</td>
                                     <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
                                 </tr>
                             ))}
