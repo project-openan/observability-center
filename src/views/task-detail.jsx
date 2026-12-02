@@ -25,14 +25,14 @@ export function DimensionBlock({ label, note, children }) {
 
 export function TaskDetailView({ task, dataset, onBack, loading = false, error = null, charts = null }) {
     const [signal, setSignal] = useState('metric'); // 顶层：metric | trace | log
-    const [logFocus, setLogFocus] = useState(null); // 从 Trace 跳转 Log 时携带的定位信息
+    const [logFocus, setLogFocus] = useState(null); // 从 Trace 跳转 Log 时携带的 spanID 筛选（null = 显示全部日志）
     const [topoOpen, setTopoOpen] = useState(false); // 默认折叠为左侧窄条
     const collection = dataset?.collection;
     const ready = task && !task._summary;
-    // Span 详情 → Log 页：切到 log 页签并定位到对应日志（log._index）
-    const jumpToLog = (log) => {
-        if (!log) return;
-        setLogFocus({ logIndex: log._index ?? null });
+    // Span 详情 → Log 页：切到 log 页签，按 spanID 筛选展示该 Span 的全部日志
+    const jumpToSpanLogs = (span) => {
+        if (!span?.spanID) return;
+        setLogFocus({ spanID: span.spanID });
         setSignal('log');
     };
     return (
@@ -119,10 +119,10 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                     {signal === 'metric' && <MetricPromTab task={task} dataset={dataset} charts={charts} />}
                     {signal === 'trace' && (
                         <DimensionBlock label="协作任务 Trace" note="同一 Trace 贯穿消息 / 工作流 / Agent 三个维度">
-                            <TraceContent task={task} onJumpToLog={jumpToLog} />
+                            <TraceContent task={task} onJumpToLog={jumpToSpanLogs} />
                         </DimensionBlock>
                     )}
-                    {signal === 'log' && <LogTab task={task} focus={logFocus} />}
+                    {signal === 'log' && <LogTab task={task} focus={logFocus} onClearFocus={() => setLogFocus(null)} />}
                     {signal === 'dict' && <DictContent />}
                 </div>
             </div>

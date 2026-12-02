@@ -53,31 +53,31 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
             )}
             {spanRef && spanLogs.length > 0 && (
                 <div className="obs-spanlogs">
-                    <div className="obs-prom-panel-title">
-                        <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
-                        <span className="obs-prom-panel-sub">
-                            {onJumpToLog ? '点击「前往 Log 页」跳转到日志页并定位该条日志' : 'log.spanID ↔ span.spanID 关联'}
-                        </span>
+                    <div className="obs-prom-panel-head">
+                        <div className="obs-prom-panel-title">
+                            <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
+                            <span className="obs-prom-panel-sub">
+                                {onJumpToLog ? '点击「查看全部日志」在 Log 页按 spanID 筛选该 Span 的全部日志' : 'log.spanID ↔ span.spanID 关联'}
+                            </span>
+                        </div>
+                        {onJumpToLog && (
+                            <button
+                                type="button"
+                                className="obs-btn"
+                                onClick={() => onJumpToLog(spanRef)}
+                                title="在 Log 页按 spanID 筛选展示该 Span 的全部日志"
+                            >
+                                查看全部日志
+                            </button>
+                        )}
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>日志 ID</th><th>内容</th><th /></tr></thead>
+                        <thead><tr><th>日志 ID</th><th>内容</th></tr></thead>
                         <tbody>
                             {spanLogs.map((l) => (
                                 <tr key={l._index ?? l.body}>
                                     <td className="obs-prom-mono">log-{l._index ?? '?'}</td>
                                     <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
-                                    <td>
-                                        {onJumpToLog && (
-                                            <button
-                                                type="button"
-                                                className="obs-btn obs-tree-logbtn"
-                                                onClick={() => onJumpToLog(l)}
-                                                title="跳转到 Log 页并定位该条日志"
-                                            >
-                                                前往 Log 页
-                                            </button>
-                                        )}
-                                    </td>
                                 </tr>
                             ))}
                         </tbody>

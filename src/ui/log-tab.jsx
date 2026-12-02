@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { DIM_NOTES, DIM_TABS, LOG_TITLES } from '../lib/constants';
+import { AttrChip } from '../ui/common';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
 import { DimensionBlock } from '../views/task-detail';
@@ -10,22 +11,8 @@ const ORDERED_TABS = LOG_TAB_ORDER
     .map((key) => DIM_TABS.find((t) => t.key === key))
     .filter(Boolean);
 
-export function LogTab({ task, focus = null }) {
+export function LogTab({ task, focus = null, onClearFocus = null }) {
     const [sel, setSel] = useState(null);
-    // 从 Trace 的 span 详情跳转过来时：定位并选中目标日志（focus.logIndex = task.logs 的 _index）
-    useEffect(() => {
-        if (focus?.logIndex == null) return;
-        const target = (task.logs || []).find((l) => l._index === focus.logIndex);
-        if (target) {
-            setSel({
-                kind: 'log',
-                title: `日志属性 · ${target.name}`,
-                id: target.spanID || target.name,
-                attrs: target.attributes || {},
-                logRef: target,
-            });
-        }
-    }, [focus?.logIndex, task.logs]);
     const selLog = (l) => setSel({
         kind: 'log',
         title: `日志属性 · ${l.name}`,
@@ -33,9 +20,30 @@ export function LogTab({ task, focus = null }) {
         attrs: l.attributes || {},
         logRef: l,
     });
+    // 从 Trace 的 span 详情跳转过来时：按 spanID 筛选，三个维度区块只展示该 Span 的日志
+    const spanFilter = focus?.spanID || null;
+    const logs = spanFilter ? (task.logs || []).filter((l) => l.spanID === spanFilter) : task.logs;
+    const emptyText = spanFilter ? '该 Span 无此类日志' : '本任务无该类日志';
     return (
         <div className="obs-split">
             <div className="obs-split-left">
+                {spanFilter && (
+                    <div className="obs-attr-row obs-attr-row-note">
+                        <span className="obs-attr-row-label">筛选：</span>
+                        <AttrChip k="spanID" v={spanFilter} />
+                        <AttrChip k="日志数" v={`${(logs || []).length} 条`} />
+                        {onClearFocus && (
+                            <button
+                                type="button"
+                                className="obs-btn"
+                                onClick={onClearFocus}
+                                title="清除 spanID 筛选，展示该任务的全部日志"
+                            >
+                                清除筛选
+                            </button>
+                        )}
+                    </div>
+                )}
                 {ORDERED_TABS.map((t) => (
                     <DimensionBlock key={t.key} label={t.label} note={DIM_NOTES[t.key]}>
                         <div className="obs-panel">
@@ -46,11 +54,11 @@ export function LogTab({ task, focus = null }) {
                                 </div>
                             </div>
                             <LogList
-                                logs={task.logs}
+                                logs={logs}
                                 category={t.key}
                                 onSelect={selLog}
                                 sel={sel}
-                                highlightIndex={focus?.logIndex}
+                                emptyText={emptyText}
                             />
                         </div>
                     </DimensionBlock>

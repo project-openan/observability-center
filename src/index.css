@@ -1947,7 +1947,7 @@ html.dark .tobs-card-foot {
 .obs-mcard-body { display: flex; flex-direction: column; gap: 6px; }
 html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 
-/* ---- Trace 树折叠 + Span 关联日志跳转（P3） ---- */
+/* ---- Trace 树折叠 + Span 关联日志（spanID 筛选跳转） ---- */
 .obs-tree-treetoggle {
     padding: 1px 6px;
     font-size: 11px;
@@ -1955,7 +1955,5 @@ html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba
     color: rgba(127, 127, 127, 0.95);
     border-color: rgba(127, 127, 127, 0.35);
 }
-.obs-logline-focus { background: rgba(37, 99, 235, 0.14); outline: 1px solid rgba(37, 99, 235, 0.45); border-radius: 6px; }
 .obs-spanlogs { margin-top: 10px; }
 .obs-spanlogs-body { font-size: 12px; overflow-wrap: anywhere; }
-html.dark .obs-logline-focus { background: rgba(37, 99, 235, 0.22); }

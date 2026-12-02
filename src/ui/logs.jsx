@@ -1,24 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { AGENT_LABELS } from '../lib/constants';
 import { pad2 } from '../lib/format';
 
-export function LogRow({ log, onSelect, selected, highlight }) {
+export function LogRow({ log, onSelect, selected }) {
     const attrs = log.attributes || {};
     const hasAttrs = Object.keys(attrs).length > 0;
-    const rowRef = useRef(null);
-    useEffect(() => {
-        if (highlight && rowRef.current) {
-            rowRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }
-    }, [highlight]);
     const rowClick = (e) => {
         e.stopPropagation();
         onSelect?.(log);
     };
     return (
         <div
-            ref={rowRef}
-            className={`obs-logline ${selected ? 'obs-logline-sel' : ''} ${highlight ? 'obs-logline-focus' : ''}`}
+            className={`obs-logline ${selected ? 'obs-logline-sel' : ''}`}
             onClick={rowClick}
             role="button"
             tabIndex={0}
@@ -42,12 +35,11 @@ export function LogRow({ log, onSelect, selected, highlight }) {
     );
 }
 
-/** Trace 视图：按 Span 挂接关系（父子嵌套）展示，每个节点带内联时间条；
- * 节点可展开「关联日志」（log.spanID ↔ span.spanID 的上下文关联）；
- * 「属性」按钮把 Span/日志送入右侧属性查看器（onSelectSpan / onSelectLog）。
+/** Log 列表：按维度（category）过滤展示日志行，行点击把日志送入右侧属性查看器；
+ * 从 Trace 的 span 详情跳转过来时，上游传入按 spanID 过滤后的日志与对应空态文案。
  */
 
-export function LogList({ logs, category, onSelect, sel, highlightIndex }) {
+export function LogList({ logs, category, onSelect, sel, emptyText = '本任务无该类日志' }) {
     const rows = (logs || []).filter((l) => (l.category || 'message') === category);
     return (
         <div className="obs-logs">
@@ -57,9 +49,8 @@ export function LogList({ logs, category, onSelect, sel, highlightIndex }) {
                     log={log}
                     onSelect={onSelect}
                     selected={sel?.kind === 'log' && sel.logRef === log}
-                    highlight={highlightIndex != null && (log._index ?? i) === highlightIndex}
                 />
-            )) : <span className="obs-sig-none">本任务无该类日志</span>}
+            )) : <span className="obs-sig-none">{emptyText}</span>}
         </div>
     );
 }
