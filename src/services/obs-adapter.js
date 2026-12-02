@@ -4,8 +4,9 @@
  * 纯函数、无 IO，便于单测。输入形状以实测为准：
  *   - Trace 的 span 没有 parentSpanId，层级按名称顺序推导：`a2at.step.stepN` 之后紧跟的
  *     `SendMessage` / 其它 span 归属于该步骤。
- *   - Log 没有 category / 可用的时间戳 / 级别文本：timeUnixNano 为 "0"、severityText 为 ""，
- *     只有 severityNumber。类别由 attributes.step / agent / skill 推导，时间按 span 对齐。
+ *   - Log 没有 category / 事件时间 / 级别文本：SDK 未设事件时间（timeUnixNano 为 "0"）、
+ *     severityText 为 ""，只有 severityNumber 与观测时间 observedTimestampUnixNano。
+ *     类别由 attributes.step / agent / skill 推导，排序按观测时间，展示时间按 span 对齐。
  *   - Metric 的 signals[].series[].values 是 Prometheus range 形态 [ts, "字符串值"]，
  *     且 type 为 null，需从指标名后缀推导 histogram / counter。
  *   - charts 为 null，图表数据由 series 在前端生成。
@@ -250,11 +251,17 @@ export function buildTask(summary, trace, logs, metrics) {
 
     // 日志：对齐到所属 span，推导类别与可显示的时间
     const spanById = new Map(spans.map((s) => [s.spanID, s]));
-    const logRows = (logs?.items || []).map((l, i) => {
+    const logRows = (logs?.items || []).map((l) => {
         const attrs = attrsToObject(l.attributes);
         const span = l.spanId ? spanById.get(l.spanId) : null;
         return {
             offsetMs: span ? span.startOffsetMs : 0,
+            // 观测时间（OTel observedTime；SDK 未设事件时间，timeUnixNano 为 0）：
+            // 纳秒值超出 Number 安全整数（2^53），经 BigInt 转精确毫秒。
+            // 时间缺失（"0"/空）时置最大值落尾，与服务端 missing:_last 对齐，避免坏数据顶到最前
+            tsMs: !l.observedTimestampUnixNano || Number(l.observedTimestampUnixNano) === 0
+                ? Number.MAX_SAFE_INTEGER
+                : Number(BigInt(l.observedTimestampUnixNano) / 1000000n),
             severity: severityName(l.severityNumber),
             severityNumber: l.severityNumber,
             name: attrs.skill || attrs.step || attrs['gen_ai.agent.a2at.workflow.step.name'] || 'log',
@@ -263,11 +270,10 @@ export function buildTask(summary, trace, logs, metrics) {
             service: attrs.agent || span?.service || '',
             spanID: l.spanId || span?.spanID || '',
             attributes: attrs,
-            _index: i,
         };
     });
-    // 服务端未给时间戳：保持原始顺序（即产生顺序），同 span 内按出现顺序
-    logRows.sort((a, b) => (a.offsetMs - b.offsetMs) || (a._index - b._index));
+    // 按日志真实观测时间排序；同毫秒并列由 ES2019 稳定排序保持服务端原始顺序
+    logRows.sort((a, b) => a.tsMs - b.tsMs);
 
     // PSOP → 步骤。PSOP 描述的是主流程，其步骤对应主流程 service 下的 step span。
     // 被委托的子流程（如 transport）有自己同名的 step1/step2…，必须按 service 区分。

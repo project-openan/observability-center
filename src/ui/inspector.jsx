@@ -74,8 +74,8 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                     <table className="obs-ops-table">
                         <thead><tr><th>级别</th><th>内容</th></tr></thead>
                         <tbody>
-                            {spanLogs.map((l) => (
-                                <tr key={l._index ?? l.body}>
+                            {spanLogs.map((l, i) => (
+                                <tr key={i}>
                                     <td className={`obs-prom-mono ${l.severity === 'ERROR' ? 'obs-log-err' : ''}`}>{l.severity}</td>
                                     <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
                                 </tr>
