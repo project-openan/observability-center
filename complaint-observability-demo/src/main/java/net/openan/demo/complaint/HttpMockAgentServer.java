@@ -185,8 +185,8 @@ final class HttpMockAgentServer implements AutoCloseable {
                             .queueManager(queueManager)
                             .pushConfigStore(pushStore)
                             .mainEventBusProcessor(eventBusProcessor)
-                            .executor(agentExecutor)
-                            .eventConsumerExecutor(agentExecutor)
+                            .executor(TraceContextPropagation.wrap(agentExecutor))
+                            .eventConsumerExecutor(TraceContextPropagation.wrap(agentExecutor))
                             .build();
             RestHandler restHandler =
                     new RestHandler(card, new AgentCardCacheMetadata(card, null), requestHandler, Runnable::run);

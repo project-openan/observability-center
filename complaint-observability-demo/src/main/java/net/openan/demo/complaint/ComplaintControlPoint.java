@@ -50,13 +50,13 @@ final class ComplaintControlPoint implements ControlPoint {
     }
 
     @Override
-    public Boolean workflowAutomated(boolean success) {
-        return success ? Boolean.TRUE : null;
+    public java.util.Optional<Boolean> workflowAutomated(boolean success) {
+        return success ? java.util.Optional.of(true) : java.util.Optional.empty();
     }
 
     @Override
-    public Boolean stepAutomated(String stepName, boolean success) {
-        return success ? Boolean.TRUE : null;
+    public java.util.Optional<Boolean> stepAutomated(String stepName, boolean success) {
+        return success ? java.util.Optional.of(true) : java.util.Optional.empty();
     }
 
     @Override

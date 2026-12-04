@@ -56,7 +56,7 @@ OpenSearch 索引 `a2at-logs-v2` 中当前覆盖三类日志：
 
 日志中的 `traceId` 与 `spanId` 可直接用于跳转或调用 Jaeger Trace API；`attributes.run_id` 用于把单次 demo 运行报告和任务日志关联起来。
 
-四进程的同步 `SendMessage` 客户端和服务端 Span 包含 `gen_ai.agent.a2a.request` 和 `gen_ai.agent.a2a.response` 摘要。请求摘要只包含消息类型、角色和消息片段数量；响应摘要包含响应类型和可获得的任务状态，服务端另标明处理成功或失败。传输异常时客户端记录 `transport_error`。摘要不包含原始提示词、投诉内容、响应正文或异常消息；历史 Span 不会自动补齐这些属性。
+四进程的 A2A 客户端采集由 `ObservedClientTransport` 完成，Demo 的属性提取器补充 A2A-T 扩展和业务已知信息。请求对象会去除 `demo.*` 内部元数据后序列化，响应使用实际返回的 A2A 对象；SDK 会执行现有脱敏和长度限制，因此它们不保证包含超长消息的全部内容。传输异常使用低基数的 `error.type` 标记；历史 Span 不会自动补齐新属性。
 
 ## 异步及模拟模型信号
 

@@ -44,10 +44,7 @@ final class TraceParentRegistry {
 
     ObservationSpan find(String taskId) {
         if (taskId != null && !taskId.isBlank()) {
-            ObservationSpan parent = taskParents.get(taskId);
-            if (parent != null) {
-                return parent;
-            }
+            return taskParents.get(taskId);
         }
         return fallbackParent;
     }

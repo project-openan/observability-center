@@ -38,6 +38,41 @@ import org.a2aproject.sdk.transport.rest.handler.RestHandler;
 
 class MockAgentMappingTest {
     @Test
+    void webhookCompletionRestoresRegisteredTaskContextAndWorkerContext() throws Exception {
+        var callbacks = new DiagnosisCallbacks();
+        var parent = io.opentelemetry.api.trace.Span.wrap(io.opentelemetry.api.trace.SpanContext.create(
+            "0123456789abcdef0123456789abcdef", "0123456789abcdef",
+            io.opentelemetry.api.trace.TraceFlags.getSampled(), io.opentelemetry.api.trace.TraceState.getDefault()));
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> pending;
+        var observed = new java.util.concurrent.atomic.AtomicReference<String>();
+        try (var scope = io.opentelemetry.context.Context.root().with(parent).makeCurrent()) {
+            pending = callbacks.expect("run-a", "task-a", java.time.Duration.ofSeconds(5));
+            pending.thenAccept(result -> observed.set(io.opentelemetry.api.trace.Span.current().getSpanContext().getTraceId()));
+        }
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            assertFalse(callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-b", true)));
+            assertFalse(pending.isDone());
+            assertTrue(worker.submit(() -> callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-a", true))).get());
+            assertEquals(parent.getSpanContext().getTraceId(), observed.get());
+            assertFalse(worker.submit(() -> io.opentelemetry.api.trace.Span.current().getSpanContext().isValid()).get());
+            assertFalse(callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-a", true)));
+        } finally { worker.shutdownNow(); }
+    }
+    @Test
+    void unknownTaskNeverFallsBackToAnotherTasksTrace() {
+        var config = net.openan.observability.SdkConfig.builder().serviceName("task-isolation-test").enabled(false).build();
+        try (var sdk = net.openan.observability.ObservabilitySdk.start(config);
+             var fallback = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of());
+             var parent = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of())) {
+            var parents = new TraceParentRegistry(fallback);
+            parents.register("task-a", parent);
+            org.junit.jupiter.api.Assertions.assertSame(parent, parents.find("task-a"));
+            org.junit.jupiter.api.Assertions.assertNull(parents.find("task-b"));
+            org.junit.jupiter.api.Assertions.assertSame(fallback, parents.find(null));
+        }
+    }
+    @Test
     void interruptedStreamDoesNotReportSuccess() throws Exception {
         var config = net.openan.observability.SdkConfig.builder().serviceName("broken-stream-test").enabled(false).build();
         try (var sdk = net.openan.observability.ObservabilitySdk.start(config);

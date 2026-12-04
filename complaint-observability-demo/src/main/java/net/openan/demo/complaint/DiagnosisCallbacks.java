@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import io.opentelemetry.context.Context;
 
 /** Correlates a preconfigured webhook's response with the waiting diagnosis task. */
 final class DiagnosisCallbacks {
@@ -35,7 +36,8 @@ final class DiagnosisCallbacks {
         Result(String runId, String taskId, boolean success, String summary) { this(runId, taskId, success, summary, taskId, runId); }
     }
     private record Key(String runId, String taskId) { }
-    private final ConcurrentHashMap<Key, CompletableFuture<Result>> pending = new ConcurrentHashMap<>();
+    private record Pending(CompletableFuture<Result> future, Context context) { }
+    private final ConcurrentHashMap<Key, Pending> pending = new ConcurrentHashMap<>();
 
     CompletableFuture<Result> expect(String runId, String taskId, Duration timeout) {
         Key key = key(runId, taskId);
@@ -43,18 +45,22 @@ final class DiagnosisCallbacks {
             throw new IllegalArgumentException("timeout must be positive");
         }
         CompletableFuture<Result> future = new CompletableFuture<>();
-        if (pending.putIfAbsent(key, future) != null) {
+        Pending registration = new Pending(future, Context.current());
+        if (pending.putIfAbsent(key, registration) != null) {
             throw new IllegalStateException("diagnosis callback is already registered");
         }
         future.orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
-                .whenComplete((result, failure) -> pending.remove(key, future));
+                .whenComplete((result, failure) -> pending.remove(key, registration));
         return future;
     }
 
     boolean receive(Result result) {
         Objects.requireNonNull(result, "result");
-        CompletableFuture<Result> future = pending.get(key(result.runId(), result.taskId()));
-        return future != null && future.complete(result);
+        Pending registration = pending.get(key(result.runId(), result.taskId()));
+        if (registration == null) return false;
+        try (var scope = registration.context().makeCurrent()) {
+            return registration.future().complete(result);
+        }
     }
 
     /** Consumes a v1 A2A StreamResponse statusUpdate, never task text or artifacts. */

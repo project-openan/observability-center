@@ -24,6 +24,8 @@ param(
     [string]$RunId = "four-jvm-$([DateTimeOffset]::Now.ToUnixTimeMilliseconds())",
     [switch]$EnableTelemetry,
     [string]$OtelEndpoint = 'http://127.0.0.1:14317',
+    [string]$WorkflowEngineVersion = '',
+    [string]$ObservabilityVersion = '',
     [int]$WestPort = 9101,
     [int]$EastPort = 9102,
     [int]$TransportPort = 9103,
@@ -51,9 +53,12 @@ function Wait-AgentCard([string]$Url, [int]$TimeoutSeconds = 45) {
 
 Set-Location $demoRoot
 New-Item -ItemType Directory -Force -Path $artifactRoot, $logRoot | Out-Null
-& mvn -B -ntp package '-DskipTests'
+$mavenOverrides = @()
+if ($WorkflowEngineVersion) { $mavenOverrides += "-Dworkflow.engine.version=$WorkflowEngineVersion" }
+if ($ObservabilityVersion) { $mavenOverrides += "-Dobservability.version=$ObservabilityVersion" }
+& mvn -B -ntp package '-DskipTests' @mavenOverrides
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& mvn -B -ntp dependency:build-classpath "-Dmdep.outputFile=$demoRoot\target\classpath.txt" '-Dmdep.includeScope=runtime'
+& mvn -B -ntp dependency:build-classpath "-Dmdep.outputFile=$demoRoot\target\classpath.txt" '-Dmdep.includeScope=runtime' '-Dmdep.regenerateFile=true' @mavenOverrides
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $classPath = ((Join-Path $demoRoot 'target\classes') + ';' + (Get-Content (Join-Path $demoRoot 'target\classpath.txt') -Raw).Trim())
 

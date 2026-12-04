@@ -30,8 +30,11 @@ log_root="$demo_root/target/four-jvm-logs"
 for command in java mvn curl python3; do command -v "$command" >/dev/null || { echo "Required command not found: $command" >&2; exit 1; }; done
 mkdir -p "$artifact_root" "$log_root"
 cd "$demo_root"
-mvn -B -ntp package -DskipTests
-mvn -B -ntp dependency:build-classpath -Dmdep.outputFile="$demo_root/target/classpath.txt" -Dmdep.includeScope=runtime
+maven_overrides=()
+if [[ -n "${WORKFLOW_ENGINE_VERSION:-}" ]]; then maven_overrides+=("-Dworkflow.engine.version=$WORKFLOW_ENGINE_VERSION"); fi
+if [[ -n "${OBSERVABILITY_VERSION:-}" ]]; then maven_overrides+=("-Dobservability.version=$OBSERVABILITY_VERSION"); fi
+mvn -B -ntp package -DskipTests "${maven_overrides[@]}"
+mvn -B -ntp dependency:build-classpath -Dmdep.outputFile="$demo_root/target/classpath.txt" -Dmdep.includeScope=runtime -Dmdep.regenerateFile=true "${maven_overrides[@]}"
 classpath="$demo_root/target/classes:$(tr -d '\r\n' < "$demo_root/target/classpath.txt")"
 
 roles=("west:9101:complaint-west" "east:9102:complaint-east" "transport:9103:complaint-transport" "waimo:9104:complaint-waimo")

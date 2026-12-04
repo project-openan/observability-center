@@ -34,6 +34,8 @@ import net.openan.a2at.sdk.server.assembly.DefaultA2ATServerBuilder;
 import net.openan.a2at.sdk.server.model.PromptComplianceResult;
 import net.openan.a2at.sdk.server.compliance.DefaultServerPromptComplianceOrchestrator;
 import net.openan.observability.Observability;
+import net.openan.observability.a2at.ObservedLlmClient;
+import net.openan.a2at.sdk.llm.LLMClient;
 
 /** Uses the A2A-T Java client and server facades for every dispatched mock task. */
 final class TaskTCodec {
@@ -60,20 +62,12 @@ final class TaskTCodec {
     TaskTCodec(Path envPath, Observability observe, String agentName) {
         Path resolved = envPath.toAbsolutePath().normalize();
         A2ATConfig config = A2ATConfig.resolvePromptResourceLocalRootDir(A2ATConfig.load(resolved), resolved);
-        StaticLlmClient llm = new StaticLlmClient((input, output) -> {
+        StaticLlmClient mock = new StaticLlmClient((input, output) -> {
             long[] usage = scopedUsage.get();
             if (usage != null) { usage[0] += input; usage[1] += output; usage[2]++; }
-            if (observe != null) {
-                Map<String, Object> attributes = Map.of(
-                        "gen_ai.operation.name", "chat",
-                        "gen_ai.provider.name", "demo.mock",
-                        "gen_ai.token.modality", "text",
-                        "gen_ai.agent.name", agentName,
-                        "gen_ai.request.model", "demo-static-model");
-                observe.metric("gen_ai.client.inference.usage.input_tokens", input, attributes);
-                observe.metric("gen_ai.client.inference.usage.output_tokens", output, attributes);
-            }
         });
+        LLMClient llm = observe == null ? mock : new ObservedLlmClient(
+                mock, observe, "demo.mock", "chat", "text", agentName, "demo-static-model");
         client = DefaultA2ATClientBuilder.builder()
                 .envPath(resolved)
                 .config(config)

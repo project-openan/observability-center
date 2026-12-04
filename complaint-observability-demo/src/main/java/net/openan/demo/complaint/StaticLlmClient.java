@@ -54,11 +54,13 @@ final class StaticLlmClient implements LLMClient {
         try {
             long input = estimateTokens(JSON.writeValueAsString(messages))
                     + estimateTokens(JSON.writeValueAsString(jsonSchema));
-            usageRecorder.accept(input, estimateTokens(result));
+            long output = estimateTokens(result);
+            usageRecorder.accept(input, output);
+            return new LLMResponse(result, "demo-static-model", Map.of(
+                    "prompt_tokens", Math.toIntExact(input), "completion_tokens", Math.toIntExact(output)), Map.of("usagePresent", true));
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("Cannot estimate simulated model usage", error);
         }
-        return new LLMResponse(result, "demo-static-model", Map.of(), Map.of());
     }
 
     // A reproducible approximation, not a model tokenizer or billed usage.
