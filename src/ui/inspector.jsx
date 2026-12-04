@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IdChip, KindBadge, StatusPill } from '../ui/common';
+import { IdChip, KindBadge, EventNameTag, SeverityBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
-import { fmtMs, fmtTime } from '../lib/format';
+import { fmtClockMs, fmtMs, fmtTime } from '../lib/format';
 import {
     TOKEN_ATTR_INPUT,
     TOKEN_ATTR_OUTPUT,
@@ -58,6 +58,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const showCard = hasTokenUsage(attrs);
     const otherKeys = keys.filter((k) => !(showCard && isTokenCardKey(k)));
     const spanRef = sel?.kind === 'span' ? sel.spanRef : null;
+    const logRef = sel?.kind === 'log' ? sel.logRef : null;
     const spanLogs = sel?.kind === 'span' ? (sel.spanLogs || []) : [];
     const kindName = spanRef ? (SPAN_KIND_NAMES[spanRef.kind] || spanRef.kind || 'Internal') : null;
     const startAbs = spanRef && sel.traceStartISO
@@ -82,8 +83,31 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
                     </span>
                 </div>
-                {sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone={sel.kind === 'span' ? 'indigo' : 'blue'}/>}
+                {sel?.kind === 'span' && sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone="indigo" />}
             </div>
+            {logRef && (
+                /* 日志元信息框：列表行字段 + 绝对观测时间；spanID 复用 IdChip 点击复制 */
+                <div className="obs-logmeta">
+                    <div className="obs-spanmeta-item">
+                        <span className="obs-spanmeta-k">spanID</span>
+                        <span className="obs-spanmeta-v"><IdChip id={logRef.spanID} tone="blue" /></span>
+                    </div>
+                    <div className="obs-spanmeta-item">
+                        <span className="obs-spanmeta-k">事件名</span>
+                        <span className="obs-spanmeta-v"><EventNameTag name={logRef.name} /></span>
+                    </div>
+                    <div className="obs-spanmeta-item">
+                        <span className="obs-spanmeta-k">级别</span>
+                        <span className="obs-spanmeta-v"><SeverityBadge severity={logRef.severity} /></span>
+                    </div>
+                    <div className="obs-spanmeta-item">
+                        <span className="obs-spanmeta-k">观测时间</span>
+                        <span className="obs-spanmeta-v">
+                            {logRef.tsMs && logRef.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(logRef.tsMs, true) : '—'}
+                        </span>
+                    </div>
+                </div>
+            )}
             {spanRef && (
                 <div className="obs-spanmeta">
                     <div className="obs-spanmeta-item">
@@ -137,8 +161,8 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         <tbody>
                             {spanLogs.map((l, i) => (
                                 <tr key={i}>
-                                    <td className={`obs-prom-mono ${l.severity === 'ERROR' ? 'obs-log-err' : ''}`}>{l.severity}</td>
-                                    <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
+                                    <td><SeverityBadge severity={l.severity} /></td>
+                                    <td className="obs-spanlogs-body" title={l.body}><EventNameTag name={l.name} /> {String(l.body).slice(0, 60)}</td>
                                 </tr>
                             ))}
                         </tbody>

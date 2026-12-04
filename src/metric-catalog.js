@@ -1,11 +1,11 @@
 /**
- * A2A-T 指标字典 — observability-sdk-java 信号目录（v1.0.0）的 15 个指标及属性明细。
+ * A2A-T 指标字典 — observability-sdk-java 信号目录的 18 个指标及属性明细（对齐最新分类 Workflow / A2A-T / Agent）。
  * 来源：src/main/resources/observability/{a2at,agent,workflow}.yaml。
  * prom 为入 Prometheus 后的序列名（`.`→`_`，counter 加 `_total`；histogram 产出
  * _bucket/_sum/_count）。dim 为详情页维度页签归属：
- *   message  → A2A-T 消息（3 个）
- *   workflow → 协作工作流（7 个）
- *   agent    → Agent（5 个）
+ *   message  → A2A-T 消息（10 个）
+ *   workflow → 协作工作流（4 个）
+ *   agent    → Agent（4 个）
  * desc 为信号含义说明。
  */
 
@@ -51,6 +51,7 @@ export const METRIC_GROUPS = [
                 desc: '通知次数：协作过程中通过 notification-t 扩展发出的通知数量，按通知主题（fault-alert 告警、progress-report 进度等）累计，反映对外通告的频率。',
                 attributes: [
                     ATTR('notification.topic', 'gen_ai.agent.a2at.notification.topic', 'string', false),
+                    ATTR('notification.result', 'gen_ai.agent.a2at.notification.result', 'string', false, ['sent', 'failed']),
                 ],
             },
         ],
@@ -62,21 +63,23 @@ export const METRIC_GROUPS = [
             {
                 name: 'gen_ai.agent.a2at.task.duration',
                 prom: 'gen_ai_agent_a2at_task_duration_avg',
-                type: 'histogram', unit: 'ms', dim: 'workflow', used: true,
+                type: 'histogram', unit: 'ms', dim: 'message', used: true,
                 desc: '协作任务时长：一个 A2A-T 协作任务（task-t）从创建到完成的端到端处理时长，是衡量多智能体协作效率的核心指标。',
                 attributes: [
                     ATTR('task.type', 'gen_ai.agent.a2at.task.type', 'string', true),
                     ATTR('task.object', 'gen_ai.agent.a2at.task.object', 'string', false),
+                    ATTR('task.status', 'gen_ai.agent.a2at.task.status', 'string', false, ['completed', 'failed', 'cancelled']),
                 ],
             },
             {
                 name: 'gen_ai.agent.a2at.task.count',
                 prom: 'gen_ai_agent_a2at_task_count_total',
-                type: 'counter', unit: '', dim: 'workflow', used: true,
+                type: 'counter', unit: '', dim: 'message', used: true,
                 desc: '协作任务计数：累计处理的协作任务数量，按任务类型与任务对象（runId）维度累计，反映协作吞吐量。',
                 attributes: [
                     ATTR('task.type', 'gen_ai.agent.a2at.task.type', 'string', true),
                     ATTR('task.object', 'gen_ai.agent.a2at.task.object', 'string', false),
+                    ATTR('task.status', 'gen_ai.agent.a2at.task.status', 'string', false, ['completed', 'failed', 'cancelled']),
                 ],
             },
         ],
@@ -88,7 +91,7 @@ export const METRIC_GROUPS = [
             {
                 name: 'gen_ai.agent.a2at.negotiation.rounds',
                 prom: 'gen_ai_agent_a2at_negotiation_rounds_avg',
-                type: 'histogram', unit: '{round}', dim: 'workflow', used: false,
+                type: 'histogram', unit: '{round}', dim: 'message', used: false,
                 desc: '谈判轮次：一次多智能体协商（negotiation-t）达成结果所经历的轮次数，轮次越多说明达成一致的代价越高。',
                 attributes: [
                     ATTR('negotiation.id', 'gen_ai.agent.a2at.negotiation.id', 'string', false),
@@ -98,8 +101,8 @@ export const METRIC_GROUPS = [
             {
                 name: 'gen_ai.agent.a2at.negotiation.count',
                 prom: 'gen_ai_agent_a2at_negotiation_count_total',
-                type: 'counter', unit: '', dim: 'workflow', used: false,
-                desc: '谈判计数：累计发生的协商数量，按协商结果（agree 达成 / reject 拒绝等）统计，反映协商成败分布。',
+                type: 'counter', unit: '', dim: 'message', used: false,
+                desc: '谈判计数：累计发生的协商数量，按协商结果（accepted 达成 / rejected 拒绝等）统计，反映协商成败分布。',
                 attributes: [
                     ATTR('negotiation.result', 'gen_ai.agent.a2at.negotiation.result', 'string', false),
                 ],
@@ -157,7 +160,7 @@ export const METRIC_GROUPS = [
                 name: 'gen_ai.agent.a2at.substep.duration',
                 prom: 'gen_ai_agent_a2at_substep_duration_avg',
                 type: 'histogram', unit: 'ms', dim: 'agent', used: false,
-                desc: '子步骤耗时：智能体内部子步骤（substep）的处理时长，按智能体与子步骤名统计，用于细粒度定位智能体内部的性能瓶颈。',
+                desc: '子步骤耗时：智能体内部子步骤（substep）的处理时长，按智能体与执行状态（success/failed）统计，用于细粒度定位智能体内部的性能瓶颈。',
                 attributes: [
                     ATTR('gen_ai.agent.name', 'gen_ai.agent.name', 'string', true),
                     ATTR('substep.status', 'gen_ai.agent.a2at.substep.status', 'string', true),
@@ -186,28 +189,31 @@ export const METRIC_GROUPS = [
             {
                 name: 'gen_ai.agent.a2at.authorization.preauthorize.count',
                 prom: 'gen_ai_agent_a2at_authorization_preauthorize_count_total',
-                type: 'counter', unit: '', dim: 'agent', used: false,
-                desc: '预授权次数：操作执行前按授权策略完成的预授权检查次数，按策略操作类型（read/write）统计，反映安全管控强度。',
+                type: 'counter', unit: '', dim: 'message', used: false,
+                desc: '预授权次数：操作执行前按授权策略完成的预授权检查次数，按策略操作类型（新增/修改/删除）统计，反映安全管控强度。',
                 attributes: [
                     ATTR('authorization.policy.operation.type', 'gen_ai.agent.a2at.authorization.policy.operation.type', 'string', false),
+                    ATTR('authorization.result', 'gen_ai.agent.a2at.authorization.result', 'string', false, ['allowed', 'denied', 'error']),
                 ],
             },
             {
                 name: 'gen_ai.agent.a2at.authorization.preauthorize.duration',
                 prom: 'gen_ai_agent_a2at_authorization_preauthorize_duration_avg',
-                type: 'histogram', unit: 'ms', dim: 'agent', used: false,
+                type: 'histogram', unit: 'ms', dim: 'message', used: false,
                 desc: '预授权耗时：单次预授权策略检查的处理时长，反映授权链路对操作时延的额外开销。',
                 attributes: [
                     ATTR('authorization.policy.operation.type', 'gen_ai.agent.a2at.authorization.policy.operation.type', 'string', false),
+                    ATTR('authorization.result', 'gen_ai.agent.a2at.authorization.result', 'string', false, ['allowed', 'denied', 'error']),
                 ],
             },
             {
                 name: 'gen_ai.agent.a2at.authorization.execute.count',
                 prom: 'gen_ai_agent_a2at_authorization_execute_count_total',
-                type: 'counter', unit: '', dim: 'agent', used: false,
+                type: 'counter', unit: '', dim: 'message', used: false,
                 desc: '授权执行次数：完成授权后实际执行的操作次数，与预授权次数对比可看出授权通过率。',
                 attributes: [
                     ATTR('authorization.policy.operation.type', 'gen_ai.agent.a2at.authorization.policy.operation.type', 'string', false),
+                    ATTR('authorization.result', 'gen_ai.agent.a2at.authorization.result', 'string', false, ['allowed', 'denied', 'error']),
                 ],
             },
         ],

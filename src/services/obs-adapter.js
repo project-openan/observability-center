@@ -212,12 +212,18 @@ function findDelegatingStep(workflows, currentStep, wfSpan) {
 /* ---------------------------------- Log ---------------------------------- */
 
 /**
- * 日志类别：按 attributes 推导（服务端日志无 category 字段）。
- *   短键 skill+agent（v2 合成的 Agent 执行记录）      → agent
- *   OTel 点分 step/workflow 键（生命周期日志）或短键 step → workflow
- *   其它                                            → message
+ * 日志类别：优先按事件名前缀划分（信号目录标准事件 message / workflow / step /
+ * agent.lcm / substep，
+ * 无事件名或未知事件退回按 attributes 推导。
+ * 注意：substep 属性须先于 workflow.step 属性判断——substep 日志携带关联
+ * 属性 workflow.step.name/id，顺序反了会被错分到 workflow。
  */
-export function categorizeLog(attrs) {
+export function categorizeLog(eventName, attrs = {}) {
+    const name = String(eventName || '');
+    if (name === 'message' || name.startsWith('message.')) return 'message';
+    if (name === 'workflow' || name === 'step' || name.startsWith('workflow.') || name.startsWith('step.')) return 'workflow';
+    if (name === 'substep' || name.startsWith('substep.') || name.startsWith('agent.')) return 'agent';
+    // 兜底：无事件名的旧数据 / 未知扩展事件，按属性推导
     if (attrs.skill && attrs.agent) return 'agent';
     if (attrs['gen_ai.agent.a2at.workflow.step.name'] || attrs['gen_ai.agent.a2at.workflow.id'] || attrs.step) return 'workflow';
     return 'message';
@@ -264,8 +270,8 @@ export function buildTask(summary, trace, logs, metrics) {
                 : Number(BigInt(l.observedTimestampUnixNano) / 1000000n),
             severity: severityName(l.severityNumber),
             severityNumber: l.severityNumber,
-            name: attrs.skill || attrs.step || attrs['gen_ai.agent.a2at.workflow.step.name'] || 'log',
-            category: categorizeLog(attrs),
+            name: l.eventName || attrs.skill || attrs.step || attrs['gen_ai.agent.a2at.workflow.step.name'] || 'log',
+            category: categorizeLog(l.eventName, attrs),
             body: typeof l.body?.stringValue === 'string' ? l.body.stringValue : (l.body?.stringValue ?? ''),
             service: attrs.agent || span?.service || '',
             spanID: l.spanId || span?.spanID || '',

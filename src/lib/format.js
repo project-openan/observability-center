@@ -8,6 +8,14 @@ export function fmtTime(iso) {
     return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
+/** 日志观测时刻（毫秒 epoch）：默认 'HH:mm:ss.mmm'（列表行）；full=true → 'YYYY-MM-DD HH:mm:ss.mmm'（详情/悬停）。 */
+export function fmtClockMs(ms, full = false) {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '—';
+    const clock = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+    return full ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clock}` : clock;
+}
+
 export function fmtAgo(iso) {
     const diff = Date.now() - new Date(iso).getTime();
     if (Number.isNaN(diff)) return '';

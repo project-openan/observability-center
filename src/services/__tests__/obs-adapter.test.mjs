@@ -24,9 +24,14 @@ check('inferMetricType: _sum -> histogram', inferMetricType('x_duration_sum') ==
 check('inferMetricType: _count -> counter', inferMetricType('x_rounds_count') === 'counter');
 check('inferMetricType: _total -> counter', inferMetricType('x_count_total') === 'counter');
 check('inferMetricType: plain -> gauge', inferMetricType('x_temperature') === 'gauge');
-check('categorizeLog: step+agent -> workflow', categorizeLog({ step: 'step1', agent: 'A' }) === 'workflow');
-check('categorizeLog: skill+agent no step -> agent', categorizeLog({ skill: 'S', agent: 'A' }) === 'agent');
-check('categorizeLog: nothing -> message', categorizeLog({}) === 'message');
+check('categorizeLog: event message -> message', categorizeLog('message') === 'message');
+check('categorizeLog: event workflow/step -> workflow', categorizeLog('workflow') === 'workflow' && categorizeLog('step') === 'workflow');
+check('categorizeLog: event agent.lcm/substep -> agent', categorizeLog('agent.lcm') === 'agent' && categorizeLog('substep') === 'agent');
+check('categorizeLog: demo 扩展 agent.task/demo.task -> agent', categorizeLog('agent.task') === 'agent' && categorizeLog('demo.task') === 'agent');
+check('categorizeLog: substep 事件带 workflow.step 属性仍归 agent', categorizeLog('substep', { 'gen_ai.agent.a2at.workflow.step.name': 'step1' }) === 'agent');
+check('categorizeLog(fallback): step+agent attrs -> workflow', categorizeLog(null, { step: 'step1', agent: 'A' }) === 'workflow');
+check('categorizeLog(fallback): skill+agent no step -> agent', categorizeLog(null, { skill: 'S', agent: 'A' }) === 'agent');
+check('categorizeLog(fallback): nothing -> message', categorizeLog(null, {}) === 'message');
 check('humanizeWorkflowType: WAIMO package -> zh (WAIMO)', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_WAIMO_Package') === '企业专线投诉处理（WAIMO）');
 check('humanizeWorkflowType: Transport package -> zh (Transport), longest key wins', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_Transport_Package') === '企业专线投诉处理（传输）');
 

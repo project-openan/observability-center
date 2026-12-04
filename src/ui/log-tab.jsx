@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState } from 'react';
-import { DIM_NOTES, DIM_TAB_ORDER, DIM_TABS, LOG_TITLES } from '../lib/constants';
+import { DIM_TAB_ORDER, DIM_TABS, LOG_DIM_NOTES } from '../lib/constants';
 import { AttrChip, DimensionBlock } from './common';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
@@ -14,7 +14,7 @@ export function LogTab({ task, focus = null, onClearFocus = null }) {
     const [sel, setSel] = useState(null);
     const selLog = (l) => setSel({
         kind: 'log',
-        title: `日志属性 · ${l.name}`,
+        title: '日志属性',
         id: l.spanID || l.name,
         attrs: l.attributes || {},
         logRef: l,
@@ -44,11 +44,10 @@ export function LogTab({ task, focus = null, onClearFocus = null }) {
                     </div>
                 )}
                 {ORDERED_TABS.map((t) => (
-                    <DimensionBlock key={t.key} label={t.label} note={DIM_NOTES[t.key]}>
+                    <DimensionBlock key={t.key} label={t.label} note={LOG_DIM_NOTES[t.key]}>
                         <div className="obs-panel">
                             <div className="obs-prom-panel-head">
                                 <div className="obs-prom-panel-title">
-                                    <span className="obs-prom-expr">{LOG_TITLES[t.key] || t.key}</span>
                                     <span className="obs-prom-panel-sub">索引 a2at-logs-v2 · Data Prepper → OpenSearch</span>
                                 </div>
                             </div>

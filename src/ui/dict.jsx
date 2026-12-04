@@ -14,8 +14,8 @@ export function SignalValueCard({ metric, task, charts, band }) {
         <div className="obs-sigcard">
             <div className="obs-sigcard-head">
                 <span className="obs-dict-name">{metric.name}</span>
-                <span className="obs-panel-note">
-                    {metric.type === 'histogram' ? '直方图' : '计数器'} · 单位 {metric.unit || '—'} · 定义见「数据信号字典」
+                <span className="obs-panel-note" title="Metric 指标类型（数据聚合方式），非图表展示形式">
+                    {metric.type === 'histogram' ? 'Histogram' : 'Counter'} · 定义见「数据信号字典」
                 </span>
             </div>
             <div className="obs-sigcard-value">

@@ -181,7 +181,7 @@ const BREAKDOWN_LABEL_TEXT = {
     'gen_ai.agent.name': '智能体',
 };
 
-/** 单指标卡片：名称 + 含义 + 类型/单位 + 头部值 + 图表（有分解时用竖向柱状图，横轴为分解维度值）。 */
+/** 单指标卡片：名称 + 含义 + 指标类型（Histogram/Counter，悬停说明）+ 头部值 + 图表（有分解时用竖向柱状图，横轴为分解维度值）。 */
 function MetricCard({ metric, task, charts, usingApi, dataset }) {
     const Finalized = usingApi ? FINALIZED_METRIC_CARDS[metric.name] : null;
     if (Finalized) return <Finalized metric={metric} task={task} />;
@@ -228,7 +228,7 @@ function MetricCard({ metric, task, charts, usingApi, dataset }) {
         <div className={`obs-mcard ${missing ? 'obs-mcard-missing' : ''}`}>
             <div className="obs-mcard-head">
                 <span className="obs-mcard-name" title={metric.name}>{metric.name}</span>
-                <span className="obs-mcard-type">{metric.type === 'histogram' ? '直方图' : '计数器'} · {metric.unit || '—'}</span>
+                <span className="obs-mcard-type" title="Metric 指标类型（数据聚合方式），非图表展示形式">{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
             </div>
             {metric.desc && <div className="obs-mcard-desc" title={metric.desc}>{metric.desc}</div>}
             <div className="obs-mcard-body">

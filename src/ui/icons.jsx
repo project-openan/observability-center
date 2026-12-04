@@ -92,7 +92,7 @@ export function LangfuseMark({ size = 26 }) {
 export function BrandMark({ path, hex, size = 26 }) {
     return (
         <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-            <path fill={hex} d={path} />
+            <path fill={hex ?? 'currentColor'} d={path} />
         </svg>
     );
 }

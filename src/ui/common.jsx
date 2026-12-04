@@ -71,6 +71,17 @@ export function DimensionBlock({ label, note, children }) {
     );
 }
 
+/** 日志级别徽章：业界通用配色（ERROR/FATAL 红、WARN 琥珀、INFO 蓝、DEBUG 紫、TRACE 灰）。 */
+export function SeverityBadge({ severity }) {
+    const s = String(severity || '').toUpperCase();
+    return <span className={`obs-sev-badge obs-sev-${(s || 'unknown').toLowerCase()}`}>{s || '—'}</span>;
+}
+
+/** 日志事件名标签：中性 indigo 代码风格（事件名是维度归类依据，与维度区块 indigo 呼应）。 */
+export function EventNameTag({ name }) {
+    return <span className="obs-event-tag">{name || '—'}</span>;
+}
+
 /** 信号卡片：一个观测信号的当前采样值 + 专属折线图/直方图（定义见「数据信号字典」页签）。 */
 
 export function IdChip({ id, prefix, tone = 'blue' }) {

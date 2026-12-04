@@ -1,4 +1,4 @@
-import { DEFAULT_DATA_URL, DEFAULT_LANGFUSE_URL } from '../lib/constants';
+import {DEFAULT_DATA_URL, DEFAULT_LANGFUSE_URL, DEFAULT_GRAFANA_URL, DEFAULT_PROMETHEUS_URL} from '../lib/constants';
 
 export function resolveLangfuseUrl() {
     if (typeof window === 'undefined') return DEFAULT_LANGFUSE_URL;
@@ -7,6 +7,24 @@ export function resolveLangfuseUrl() {
         return override.trim().replace(/\/+$/, '');
     }
     return DEFAULT_LANGFUSE_URL;
+}
+
+export function resolveGrafanaUrl() {
+    if (typeof window === 'undefined') return DEFAULT_GRAFANA_URL;
+    const override = window.__OPENAN_OBSERVATION_GRAFANA_URL__;
+    if (typeof override === 'string' && override.trim()) {
+        return override.trim().replace(/\/+$/, '');
+    }
+    return DEFAULT_GRAFANA_URL;
+}
+
+export function resolvePrometheusUrl() {
+    if (typeof window === 'undefined') return DEFAULT_PROMETHEUS_URL;
+    const override = window.__OPENAN_OBSERVATION_PROMETHEUS_URL__;
+    if (typeof override === 'string' && override.trim()) {
+        return override.trim().replace(/\/+$/, '');
+    }
+    return DEFAULT_PROMETHEUS_URL;
 }
 
 export function resolveDataUrl() {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AGENT_LABELS } from '../lib/constants';
-import { pad2 } from '../lib/format';
+import { fmtClockMs } from '../lib/format';
+import { EventNameTag, SeverityBadge } from './common';
 
 export function LogRow({ log, onSelect, selected }) {
     const attrs = log.attributes || {};
@@ -19,7 +20,7 @@ export function LogRow({ log, onSelect, selected }) {
             onKeyDown={(e) => { if (e.key === 'Enter' && hasAttrs) { e.stopPropagation(); onSelect?.(log); } }}
         >
             <span className={`obs-logline-text ${log.severity === 'ERROR' ? 'obs-log-err' : ''}`}>
-                [+{pad2(Math.floor((log.offsetMs || 0) / 60000))}:{pad2(Math.floor(((log.offsetMs || 0) % 60000) / 1000))}] {log.severity} {log.name} — {log.body}（{AGENT_LABELS[log.service] || log.service}）
+                <span className="obs-logtime" title={log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs, true) : undefined}>{log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs) : '—'}</span> <SeverityBadge severity={log.severity} /> <EventNameTag name={log.name} /> — {log.body}（{AGENT_LABELS[log.service] || log.service}）
             </span>
             {hasAttrs && onSelect && (
                 <button

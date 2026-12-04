@@ -1,16 +1,17 @@
 import React from 'react';
 import { THIRD_PARTY_CARDS } from '../lib/constants';
-import { resolveLangfuseUrl } from '../lib/urls';
-import { BrandMark, IconExternal } from '../ui/icons';
-import { GRAFANA_ICON_PATH, PROMETHEUS_ICON_PATH } from '../brand-icons';
+import {resolveLangfuseUrl, resolveGrafanaUrl, resolvePrometheusUrl} from '../lib/urls';
+import {IconExternal} from '../ui/icons';
 
 export function ThirdPartyObservability() {
     const langfuseUrl = resolveLangfuseUrl();
+    const grafanaUrl = resolveGrafanaUrl();
+    const prometheusUrl = resolvePrometheusUrl();
 
     // 点击卡片 → 新标签页打开对应组件页面：
-    // Langfuse 打开门户自部署站点；Grafana / Prometheus 待接入，先前往官网。
+    // 三张卡片均打开华为云自部署站点；官网入口见卡片底部「了解组件」。
     const openCard = (card) => {
-        const target = card.key === 'langfuse' ? langfuseUrl : card.site;
+        const target = {langfuse: langfuseUrl, grafana: grafanaUrl, prometheus: prometheusUrl}[card.key] ?? card.site;
         if (typeof window !== 'undefined' && target) {
             window.open(target, '_blank', 'noopener');
         }
@@ -37,9 +38,7 @@ export function ThirdPartyObservability() {
                 <div className="tobs-grid">
                     {THIRD_PARTY_CARDS.map((card) => {
                         const ready = card.status === 'ready';
-                        const Icon = card.key === 'langfuse'
-                            ? card.icon
-                            : <BrandMark path={card.key === 'grafana' ? GRAFANA_ICON_PATH : PROMETHEUS_ICON_PATH} hex={card.accent} />;
+                        const Icon = card.icon;
                         return (
                             <div
                                 key={card.key}

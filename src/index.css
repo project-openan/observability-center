@@ -1867,11 +1867,16 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
 .obs-logbody-clip-open { max-height: none; }
 .obs-logbody-text {
     margin: 4px 0 0;
+    padding: 8px 12px;
+    background: rgba(127, 127, 127, 0.07);
+    border: 1px solid rgba(127, 127, 127, 0.25);
+    border-radius: 8px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;
     white-space: pre-wrap;
     word-break: break-all;
 }
+html.dark .obs-logbody-text { background: rgba(127, 127, 127, 0.12); border-color: rgba(127, 127, 127, 0.24); }
 .obs-logbody-toggle { margin-top: 6px; }
 
 .obs-span-attrs {
@@ -2290,6 +2295,23 @@ html.dark .obs-load-bar { background: rgba(127, 127, 127, 0.22); }
 
 .obs-log-err { color: #dc2626; }
 
+/* ---------- 日志级别徽章（业界通用配色，与 obs-status-* 色板一致） ---------- */
+.obs-sev-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; line-height: 1.4; letter-spacing: 0.02em; }
+.obs-sev-error, .obs-sev-fatal { color: #dc2626; background: rgba(220, 38, 38, 0.09); border: 1px solid rgba(220, 38, 38, 0.35); }
+.obs-sev-warn { color: #d97706; background: rgba(217, 119, 6, 0.09); border: 1px solid rgba(217, 119, 6, 0.35); }
+.obs-sev-info { color: #2563eb; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.3); }
+.obs-sev-debug { color: #7c3aed; background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.3); }
+.obs-sev-trace, .obs-sev-unknown { color: #737373; background: rgba(127, 127, 127, 0.1); border: 1px solid rgba(127, 127, 127, 0.3); }
+
+/* ---------- 日志事件名标签（indigo 代码风格，与 obs-type-tag 色板一致） ---------- */
+.obs-event-tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #4f46e5; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.3); }
+
+/* 日志行绝对时刻（观测时间）：Loki/Datadog 式弱化时间列 */
+.obs-logtime { opacity: 0.75; }
+
+/* ---------- 日志详情元信息框（spanID / 事件名 / 级别 / 观测时间） ---------- */
+.obs-logmeta { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 8px 12px; margin-top: 10px; border: 1px solid rgba(127, 127, 127, 0.25); border-radius: 8px; background: rgba(127, 127, 127, 0.05); }
+
 /* ---------- Dark theme — the Portal toggles `.dark` on <html> (darkMode: 'class') */
 html.dark .obs-task-row { border-color: rgba(127, 127, 127, 0.22); background: rgba(127, 127, 127, 0.08); }
 html.dark .obs-task-row:hover,
@@ -2298,6 +2320,13 @@ html.dark .obs-chip { border-color: rgba(127, 127, 127, 0.24); background: rgba(
 html.dark .obs-panel { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 html.dark .obs-type-tag { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
 html.dark .obs-log-err { color: #f87171; }
+html.dark .obs-sev-error, html.dark .obs-sev-fatal { color: #f87171; background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.4); }
+html.dark .obs-sev-warn { color: #fbbf24; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.4); }
+html.dark .obs-sev-info { color: #60a5fa; background: rgba(96, 165, 250, 0.12); border-color: rgba(96, 165, 250, 0.4); }
+html.dark .obs-sev-debug { color: #a78bfa; background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.4); }
+html.dark .obs-sev-trace, html.dark .obs-sev-unknown { color: #a3a3a3; background: rgba(127, 127, 127, 0.14); border-color: rgba(127, 127, 127, 0.35); }
+html.dark .obs-event-tag { color: #a5b4fc; background: rgba(99, 102, 241, 0.18); border-color: rgba(99, 102, 241, 0.4); }
+html.dark .obs-logmeta { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 html.dark .obs-wf-bar-err { background: #ef4444; }
 
 html.dark .tobs-card {
