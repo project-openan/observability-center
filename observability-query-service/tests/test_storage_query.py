@@ -50,6 +50,50 @@ class StorageQueryTests(unittest.TestCase):
         }), encoding="utf-8")
         self.repo = WorkflowRepository(self.root, "http://prom", "http://jaeger", "http://search", "logs", 1000)
 
+    def test_tasks_skip_dotted_stem_role_reports(self):
+        (self.root / "run-1.west.json").write_text(json.dumps({
+            "runId": "run-1", "workflowId": "unknown", "success": True,
+            "serviceName": "complaint-west", "history": []
+        }), encoding="utf-8")
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            tasks = self.repo.tasks()
+        self.assertEqual([task["runId"] for task in tasks], ["run-1"])
+        self.assertEqual(tasks[0]["metricServiceNames"], ["complaint-waimo", "complaint-west"])
+
+    def test_tasks_skips_role_file_with_non_object_json(self):
+        (self.root / "run-1.west.json").write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            tasks = self.repo.tasks()
+        self.assertEqual([task["runId"] for task in tasks], ["run-1"])
+        self.assertEqual(tasks[0]["metricServiceNames"], ["complaint-waimo"])
+
+    def test_tasks_hits_cache_until_directory_changes(self):
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            first = self.repo.tasks()
+            with patch.object(self.repo, "_read_json") as read_json:
+                second = self.repo.tasks()
+            self.assertFalse(read_json.called)
+        self.assertEqual(first, second)
+
+    def test_tasks_cache_invalidates_when_new_report_arrives(self):
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            self.assertEqual(len(self.repo.tasks()), 1)
+            (self.root / "run-2.json").write_text(json.dumps({
+                "runId": "run-2", "workflowId": "unknown", "success": True,
+                "serviceName": "complaint-waimo", "history": []
+            }), encoding="utf-8")
+            tasks = self.repo.tasks()
+        self.assertEqual({task["runId"] for task in tasks}, {"run-1", "run-2"})
+
+    def test_tasks_cache_is_not_polluted_by_enrichment(self):
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            task = self.repo.tasks()[0]
+            self.repo.enrich_workflow_summary(task)
+            cached = self.repo.tasks()[0]
+        self.assertNotIn("automated", cached)
+        self.assertNotIn("tokens", cached)
+        self.assertNotIn("summaryStatus", cached)
+
     def test_native_histogram_series_and_duration_average(self):
         task = {"runId": "run-1", "workflowId": "w", "spanCount": 1,
                 "startedAt": "2026-11-28T00:00:00Z", "durationMs": 1000, "metricServiceNames": ["complaint-waimo"]}
@@ -134,8 +178,10 @@ class StorageQueryTests(unittest.TestCase):
     def test_single_jvm_report_uses_case_service_name_for_metrics(self):
         report = {"runId": "single", "case": "success", "transportMode": "http", "history": []}
         self.assertEqual(self.repo._report_service_name(report), "complaint-demo-success")
-        self.assertEqual(self.repo._metric_service_names(report, self.root / "single.json", None),
+        self.assertEqual(self.repo._metric_service_names(report, [], None),
                          ["complaint-demo-success"])
+        self.assertEqual(self.repo._metric_service_names(report, ["complaint-x"], None),
+                         ["complaint-demo-success", "complaint-x"])
         report["case"] = "authorization-denied"
         self.assertEqual(self.repo._report_service_name(report), "complaint-demo-authorization-denied")
         report["serviceName"] = "explicit-service"
@@ -202,6 +248,13 @@ class StorageQueryTests(unittest.TestCase):
             result = WorkflowQueryService(self.repo).get_trace("run-1", {})
         self.assertTrue(result["partial"])
         self.assertEqual(result["sourceStatus"]["trace"]["status"], "unavailable")
+
+    def test_find_returns_psop_from_startup_index(self):
+        psop = {"id": "unknown", "name": "complaint-handling"}
+        self.repo._psop_by_id = {"unknown": psop}
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            task = self.repo.find("run-1")
+        self.assertIs(task["psop"], psop)
 
     def test_detail_reports_actual_health_and_missing_psop(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value=""), \

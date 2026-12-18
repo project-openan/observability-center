@@ -65,6 +65,13 @@ class WorkflowRepository:
         self.opensearch_url = opensearch_url.rstrip("/")
         self.opensearch_index = opensearch_index
         self.timeout = max(int(timeout_ms), 1) / 1000
+        # tasks() 结果缓存：指纹 = artifacts 目录 mtime（只有造数写入新文件才会变）。
+        # 命中时返回浅拷贝——enrich_workflow_summary 会原地改 task 顶层字段，不能污染缓存。
+        self._tasks_cache = None
+        self._tasks_fingerprint = None
+        # PSOP 场景索引（id → 解析结果）：场景文件是静态资源，启动时读一遍建好，
+        # 之后 _find_psop 为纯内存查找；场景文件变更需重启服务生效。
+        self._psop_by_id = self._build_psop_index()
 
     @classmethod
     def from_environment(cls):
@@ -86,17 +93,42 @@ class WorkflowRepository:
     def tasks(self):
         if not self.artifact_dir.is_dir():
             return []
-        tasks = []
+        # 目录 mtime 作缓存指纹：新增/删除报告文件（造数）必然失效；编辑已有文件
+        # 的内容不改变目录 mtime，需重启服务生效（与 PSOP 索引同一条款）。
+        mtime = self.artifact_dir.stat().st_mtime_ns
+        if self._tasks_cache is not None and self._tasks_fingerprint == mtime:
+            return [dict(t) for t in self._tasks_cache]
+        # 同一轮目录遍历顺带收集角色名单：角色文件 {runId}.{roleName}.json（stem 含点，
+        # runId 不含点）就地读出 serviceName 归入 runId 名单，替代每任务一次的
+        # glob(runId + ".*.json") 目录列举。主报告先攒着，等名单收齐再建任务。
+        main_reports = []
+        role_services = {}
         for path in self.artifact_dir.glob("*.json"):
             if path.name.endswith(".storage.json") or ".role-" in path.name:
+                continue
+            if "." in path.stem:
+                try:
+                    service_name = self._read_json(path).get("serviceName")
+                    if isinstance(service_name, str) and service_name:
+                        services = role_services.setdefault(path.stem.split(".", 1)[0], [])
+                        if service_name not in services:
+                            services.append(service_name)
+                # AttributeError：角色文件顶层不是 JSON 对象时 .get() 抛出，
+                # 与 _build_psop_index 同款捕获，脏文件跳过不拖垮整个列表。
+                except (OSError, ValueError, TypeError, AttributeError):
+                    continue
                 continue
             try:
                 report = self._read_json(path)
                 if "runId" in report and "history" in report:
-                    tasks.append(self._task_from_report(report, path))
+                    main_reports.append((report, path))
             except (OSError, ValueError, TypeError):
                 continue
-        return tasks
+        tasks = [self._task_from_report(report, path, role_services.get(report["runId"], []))
+                 for report, path in main_reports]
+        self._tasks_fingerprint = mtime
+        self._tasks_cache = tasks
+        return [dict(t) for t in tasks]
 
     def find(self, run_id):
         """按标识查找任务：traceId（主键，每次执行的 trace 唯一）优先；
@@ -438,7 +470,7 @@ class WorkflowRepository:
             total += float(h.get("sum") or 0)
         return count, total
 
-    def _task_from_report(self, report, path):
+    def _task_from_report(self, report, path, role_service_names=None):
         storage = self._storage_report(path)
         summaries = ((storage.get("trace") or {}).get("response") or {}).get("summaries") or []
         verification = ((storage.get("trace") or {}).get("verification") or {})
@@ -467,20 +499,25 @@ class WorkflowRepository:
                 "traceId": trace_id or "", "spanCount": trace.get("spanCount", 0),
                 "agents": agents,
                 "serviceName": self._report_service_name(report),
-                "metricServiceNames": self._metric_service_names(report, path, metric_service_name),
+                "metricServiceNames": self._metric_service_names(report, role_service_names or [], metric_service_name),
                 "steps": [{"name": item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
 
     @staticmethod
-    def _find_psop(workflow_id):
+    def _build_psop_index():
+        """启动时读取全部场景文件，按 psop.id 建 {id: psop} 索引（约 20 个文件、数十 KB）。"""
         scenario_dir = Path(__file__).resolve().parents[2] / "complaint-observability-demo" / "src" / "main" / "resources" / "scenario"
+        index = {}
         for path in scenario_dir.glob("*.json"):
             try:
                 psop = WorkflowRepository._read_json(path)
-                if psop.get("id") == workflow_id:
-                    return psop
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
-        return None
+            if isinstance(psop, dict) and isinstance(psop.get("id"), str):
+                index[psop["id"]] = psop
+        return index
+
+    def _find_psop(self, workflow_id):
+        return self._psop_by_id.get(workflow_id)
 
     def _storage_report(self, report_path):
         storage_path = report_path.with_name(report_path.stem + ".storage.json")
@@ -494,16 +531,12 @@ class WorkflowRepository:
             return "complaint-demo-" + report["case"]
         return "complaint-waimo"
 
-    def _metric_service_names(self, report, report_path, storage_service_name):
+    def _metric_service_names(self, report, role_service_names, storage_service_name):
+        """service 名单 = 自身服务名 + 该 run 角色文件的 serviceName（tasks() 单次遍历已收好）。"""
         services = [storage_service_name or self._report_service_name(report)]
-        run_id = report["runId"]
-        for role_path in report_path.parent.glob(run_id + ".*.json"):
-            try:
-                service_name = self._read_json(role_path).get("serviceName")
-                if service_name and service_name not in services:
-                    services.append(service_name)
-            except (OSError, ValueError, TypeError):
-                continue
+        for service_name in role_service_names:
+            if service_name and service_name not in services:
+                services.append(service_name)
         return services
 
     def _trace_id_for_run(self, run_id, workflow_id=""):
