@@ -15,7 +15,8 @@
  * hooks/useAnomalyBaseline（两账口径注释在那里）。
  *
  * A2A 消息序列判读（P2，docs/异常轨迹.md §4.4）：judgeMessageSequence 同步纯函数，
- * 读 task.trace.spans 的 A2A 消息 span，本期只判无效重试（同键消息对全部失败且 ≥ 2 次）。
+ * 读 task.trace.spans 的 A2A 消息 span，判无效重试（同键消息对全部失败且 ≥ 2 次）与
+ * 重复循环（同一请求方步骤内正文相同的调用 ≥ 3 次，且成功之后仍重发）。
  *
  * 判定函数返回 CheckResult（逐项展示口径，正常项也带数值）：
  *   null                        → 不参与该项（仅 detectAnomalies 的 psop 缺失，摘要条整体门槛）
@@ -97,16 +98,22 @@ export function judgeDurationTail(buckets, value) {
 
 /** 判无效重试所需的最少失败次数。 */
 export const RETRY_FAIL_MIN = 2;
+/** 判重复循环所需的最少调用次数（同一请求方步骤内、正文相同）；正常 run 里同一步骤下最多 2 次。 */
+export const REPEAT_LOOP_MIN = 3;
 
 const A2A = {
     messageId: 'gen_ai.agent.a2a.message_id',
     operation: 'gen_ai.agent.a2a.operation.name',
     extension: 'gen_ai.agent.a2at.extension.name',
+    authorizationStage: 'gen_ai.agent.a2at.authorization.stage',
     agent: 'gen_ai.agent.name',
     request: 'gen_ai.agent.a2a.request',
     response: 'gen_ai.agent.a2a.response',
     taskId: 'gen_ai.agent.a2a.task_id',
     errorType: 'error.type',
+    stepName: 'gen_ai.agent.a2at.workflow.step.name',
+    inputTokens: 'gen_ai.usage.input_tokens',
+    outputTokens: 'gen_ai.usage.output_tokens',
 };
 
 /** 流式消息的子 span（*-event / *-end）与父 span 共享 message_id，不是独立的一次调用。 */
@@ -149,7 +156,7 @@ function fingerprintOf(span) {
     const list = Array.isArray(parts) ? parts : [];
     const normalized = list.map(normalizePart);
     if (!list.length || normalized.some((p) => p === null)) return { comparable: false, value: '' };
-    const stage = span.tags?.['authorization.stage'];
+    const stage = span.tags?.[A2A.authorizationStage];
     return { comparable: true, value: `${stage ? `[${stage}]` : ''}${normalized.join('|')}` };
 }
 
@@ -183,18 +190,60 @@ function failedState(span) {
     return { failed: state === 'TASK_STATE_FAILED', failureCode: '' };
 }
 
+/** 组内请求全部可比较且指纹一致（才能说「原样」）。 */
+const sameBodyOf = (g) => g.every((p) => p.fingerprint.comparable)
+    && new Set(g.map((p) => p.fingerprint.value)).size === 1;
+
 /**
- * A2A 消息序列判读（本期只判无效重试）。
+ * 重复循环：组内同一请求方父步骤下、正文相同的调用不少于 REPEAT_LOOP_MIN 次，且某次成功
+ * 之后仍有调用——成功却没有被请求方接受，所以又发了一次。成功只出现在末尾的（F…F,S…S）
+ * 是重试后拿到结果，不报。父子关系缺失（parentSpanId 为空）的消息对无法确认是否同一父步骤，
+ * 不参与。返回按时间排好的消息对序列，未命中返回 null。
+ */
+function findRepeatLoop(groups) {
+    for (const g of groups) {
+        if (g.length < REPEAT_LOOP_MIN || !sameBodyOf(g)) continue;
+        const byParent = new Map();
+        for (const p of g) {
+            if (!p.clientParentId) continue;
+            const bucket = byParent.get(p.clientParentId);
+            if (bucket) bucket.push(p);
+            else byParent.set(p.clientParentId, [p]);
+        }
+        for (const seq of byParent.values()) {
+            seq.sort((a, b) => a.startNs - b.startNs);
+            if (seq.length >= REPEAT_LOOP_MIN && seq.slice(0, -1).some((p) => !p.failed)) return seq;
+        }
+    }
+    return null;
+}
+
+/** 请求方消息 span 所在的步骤名：沿 parentSpanId 上溯到第一个步骤 span。 */
+function enclosingStepName(span, byId) {
+    for (let cur = span; cur; cur = byId.get(cur.parentSpanId)) {
+        if (/^(?:a2at\.)?step\./.test(cur.operationName || '')) {
+            return cur.tags?.[A2A.stepName] || cur.operationName;
+        }
+    }
+    return '';
+}
+
+/**
+ * A2A 消息序列判读：无效重试 + 重复循环（docs/异常轨迹.md §4.4）。
  * 聚组：公共前提（请求方 + 响应方 + 操作 + 扩展一致）之下，SERVER task_id 相同，
  * 或请求正文可比较且指纹相同。
- * 判定：一组消息对全部失败且不少于 RETRY_FAIL_MIN 次 → 无效重试。先失败后成功的不报
- * （详情页只看结局），重复循环本期不判。
+ * 判定（先判无效重试，未命中再判重复循环；本项只出一条事实）：
+ *   无效重试：一组消息对全部失败且不少于 RETRY_FAIL_MIN 次。先失败后成功的不报（详情页只看结局）。
+ *   重复循环：见 findRepeatLoop。
  * CheckResult：skipped = trace 里没有 A2A 消息 span；normal = 无命中（facts 带消息对数）；
  * abnormal = fact { type: 'ineffective-retry', requester, responder, count, failureCode,
- * sameBody }，failureCode 为空表示失败码各异，sameBody=false 表示按 task_id 聚组。
+ * sameBody }，failureCode 为空表示失败码各异，sameBody=false 表示按 task_id 聚组；
+ * 或 { type: 'repeated-loop', requester, responder, operation, step, count, tokens, durationMs }，
+ * tokens / durationMs 是这几次调用的合计，只用于事实句。
  */
 export function judgeMessageSequence(task) {
     const spans = Array.isArray(task?.trace?.spans) ? task.trace.spans : [];
+    const byId = new Map(spans.map((s) => [s.spanID, s]));
     const pairs = messagePairs(spans).map((pair) => {
         const lead = pair.server || pair.client;
         const sender = pair.client || pair.server;
@@ -206,6 +255,12 @@ export function judgeMessageSequence(task) {
             extension: lead.tags?.[A2A.extension] || '',
             taskId: lead.tags?.[A2A.taskId] || '',
             fingerprint: fingerprintOf(lead),
+            clientParentId: pair.client?.parentSpanId || '',
+            step: pair.client ? enclosingStepName(pair.client, byId) : '',
+            startNs: sender.startNs || 0,
+            tokens: [pair.client, pair.server].reduce((sum, s) => sum
+                + (Number(s?.tags?.[A2A.inputTokens]) || 0) + (Number(s?.tags?.[A2A.outputTokens]) || 0), 0),
+            durationMs: pair.client?.durationMs || 0,
             ...state,
         };
     });
@@ -228,12 +283,30 @@ export function judgeMessageSequence(task) {
     const hit = groups
         .filter((g) => g.length >= RETRY_FAIL_MIN && g.every((p) => p.failed))
         .sort((a, b) => b.length - a.length)[0];
-    if (!hit) return { status: 'normal', facts: [{ type: 'message-sequence', pairs: pairs.length }] };
+    // 无效重试优先于重复循环：本项只出一条事实，两者同时命中时先报带失败码的一方。
+    const loop = hit ? null : findRepeatLoop(groups);
+    if (!hit && !loop) return { status: 'normal', facts: [{ type: 'message-sequence', pairs: pairs.length }] };
+
+    if (loop) {
+        const sum = (key) => loop.reduce((a, p) => a + p[key], 0);
+        return {
+            status: 'abnormal',
+            facts: [{
+                type: 'repeated-loop',
+                requester: loop[0].requester,
+                responder: loop[0].responder,
+                operation: loop[0].operation,
+                step: loop[0].step,
+                count: loop.length,
+                tokens: sum('tokens'),
+                durationMs: sum('durationMs'),
+            }],
+        };
+    }
 
     const codes = new Set(hit.map((p) => p.failureCode));
-    const bodies = new Set(hit.map((p) => p.fingerprint.value));
     // 组内请求全部可比较且指纹一致，才能说「原样重试」
-    const sameBody = hit.every((p) => p.fingerprint.comparable) && bodies.size === 1;
+    const sameBody = sameBodyOf(hit);
     return {
         status: 'abnormal',
         facts: [{

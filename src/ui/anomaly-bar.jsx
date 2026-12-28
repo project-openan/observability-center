@@ -22,12 +22,19 @@ function factOf(a) {
         return t(!a.sameBody ? 'rs.anomaly.retryTask'
             : (a.failureCode ? 'rs.anomaly.retrySame' : 'rs.anomaly.retryVaried'), params);
     }
+    if (a.type === 'repeated-loop') {
+        return t('rs.anomaly.loop', {
+            requester: a.requester, responder: a.responder, step: a.step, count: a.count,
+            tokens: fmtInt(a.tokens), ms: fmtMs(a.durationMs),
+        });
+    }
     if (a.type === 'token-usage') return t('rs.anomaly.token', { total: fmtInt(a.total), x: a.multiple.toFixed(1) });
     return t('rs.anomaly.duration', { ms: fmtMs(a.ms), pct: Math.round((1 - a.share) * 100) });
 }
 
 const locateTitleKeyOf = (a) => (a.type === 'partial-completion' ? 'rs.anomaly.locateTitle'
-    : (a.type === 'ineffective-retry' ? 'rs.anomaly.locateTraceTitle' : 'rs.anomaly.locateMetricTitle'));
+    : (a.type === 'ineffective-retry' || a.type === 'repeated-loop'
+        ? 'rs.anomaly.locateTraceTitle' : 'rs.anomaly.locateMetricTitle'));
 
 /** 逐项行：状态图标 + 项名 + 事实句（skipped 显示问号，悬停给未检测原因）+ 定位（仅 abnormal）。 */
 function checkRow(check, onLocate) {

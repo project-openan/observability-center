@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildChecks, detectAnomalies, judgeTokenBaseline, judgeDurationTail, judgeMessageSequence,
-    TOKEN_K, TOKEN_MIN_RUNS, DURATION_TAIL_SHARE, RETRY_FAIL_MIN } from '../src/services/anomaly.js';
+    TOKEN_K, TOKEN_MIN_RUNS, DURATION_TAIL_SHARE, RETRY_FAIL_MIN, REPEAT_LOOP_MIN } from '../src/services/anomaly.js';
 
 /** 视图模型 task.steps 形态（obs-adapter buildTask 输出，terminal 为新增字段）。 */
 const step = (name, status, terminal = false) => ({
@@ -243,7 +243,7 @@ function call(messageId, { failed = true, code = 'negotiation.missing_info', tex
     const tags = (agent) => ({
         'gen_ai.agent.a2a.operation.name': operation,
         'gen_ai.agent.a2a.task_id': taskId,
-        ...(stage ? { 'authorization.stage': stage } : {}),
+        ...(stage ? { 'gen_ai.agent.a2at.authorization.stage': stage } : {}),
         ...(failed ? { 'error.type': code } : {}),
         'gen_ai.agent.a2a.request': JSON.stringify({ message: { parts: [{ text }] } }),
         'gen_ai.agent.a2a.response': JSON.stringify({
@@ -347,4 +347,83 @@ test('judgeMessageSequence：流式子 span（-event / -end）与父 span 共享
 test('judgeMessageSequence：trace 里没有 A2A 消息 span → skipped + 原因', () => {
     assert.deepEqual(sequenceOf(), { status: 'skipped', reason: 'no-a2a-message', facts: [] });
     assert.deepEqual(judgeMessageSequence({}), { status: 'skipped', reason: 'no-a2a-message', facts: [] });
+});
+
+/* ---------------- P2 A2A 消息序列判读：重复循环 ---------------- */
+
+const EAST = 'East-GD NETSpirit';
+const stepSpan = (spanID, name = '双侧根因定位') => ({
+    spanID, parentSpanId: '', operationName: `step.${name}`, kind: 'INTERNAL', service: TRANSPORT, startNs: 0,
+    tags: { 'gen_ai.agent.a2at.workflow.step.name': name },
+});
+
+/** 把 call() 的一次调用归到请求方的父步骤下（重复循环按同一父步骤计数），并标注这次调用的 token 与请求方耗时。 */
+function inStep(callSpans, parentSpanId, { tokens = 0, durationMs = 0 } = {}) {
+    const [client, server] = callSpans;
+    client.parentSpanId = parentSpanId;
+    client.durationMs = durationMs;
+    server.tags['gen_ai.usage.input_tokens'] = tokens;
+    return callSpans;
+}
+
+/** 按 S / F 序列在同一父步骤下生成调用：如 'SSF' = 两次成功后一次失败。 */
+const sequenceUnder = (shape, stepId = 'st-1') => shape.split('')
+    .flatMap((c, i) => inStep(call(`m${i}`, { failed: c === 'F' }), stepId));
+
+test('judgeMessageSequence：同一请求方步骤内同一请求成功发送 3 次（S,S,S）→ 重复循环，带所属步骤与开销合计', () => {
+    const r = sequenceOf(stepSpan('st-1'),
+        ...inStep(call('m1', { failed: false }), 'st-1', { tokens: 100, durationMs: 500 }),
+        ...inStep(call('m2', { failed: false }), 'st-1', { tokens: 100, durationMs: 500 }),
+        ...inStep(call('m3', { failed: false }), 'st-1', { tokens: 100, durationMs: 500 }));
+    assert.deepEqual(r, {
+        status: 'abnormal',
+        facts: [{ type: 'repeated-loop', requester: WEST, responder: TRANSPORT, operation: 'SendMessage',
+            step: '双侧根因定位', count: 3, tokens: 300, durationMs: 1500 }],
+    });
+    assert.equal(REPEAT_LOOP_MIN, 3);
+});
+
+test('judgeMessageSequence：成功之后仍重发（S,S,S / F,S,F / F,S,S / S,F,F）→ 重复循环', () => {
+    for (const shape of ['SSS', 'FSF', 'FSS', 'SFF']) {
+        const r = sequenceOf(stepSpan('st-1'), ...sequenceUnder(shape));
+        assert.equal(r.status, 'abnormal', shape);
+        assert.equal(r.facts[0].type, 'repeated-loop', shape);
+    }
+});
+
+test('judgeMessageSequence：成功只出现在末尾（F,S / F,F,S）→ 不报，重试后拿到了结果', () => {
+    for (const shape of ['FS', 'FFS']) {
+        assert.equal(sequenceOf(stepSpan('st-1'), ...sequenceUnder(shape)).status, 'normal', shape);
+    }
+});
+
+test('judgeMessageSequence：同一父步骤下不足 3 次（S,S）→ 不报，正常 run 同一步骤下最多 2 次', () => {
+    assert.equal(sequenceOf(stepSpan('st-1'), ...sequenceUnder('SS')).status, 'normal');
+});
+
+test('judgeMessageSequence：相同请求分布在不同的父步骤下（2 + 1）→ 不报，各步骤各自发起', () => {
+    const r = sequenceOf(stepSpan('st-1'), stepSpan('st-2', '抢通执行'),
+        ...sequenceUnder('SS', 'st-1'), ...sequenceUnder('S', 'st-2'));
+    assert.equal(r.status, 'normal');
+});
+
+test('judgeMessageSequence：拿不到父子关系（parentSpanId 为空）→ 无法确认是否同一父步骤，不报', () => {
+    const r = sequenceOf(...call('m1', { failed: false }), ...call('m2', { failed: false }), ...call('m3', { failed: false }));
+    assert.equal(r.status, 'normal');
+});
+
+test('judgeMessageSequence：同一 task 上正文不同的 3 次成功调用 → 不是重复循环', () => {
+    const r = sequenceOf(stepSpan('st-1'),
+        ...inStep(call('m1', { failed: false, taskId: 'task-1', text: '第一轮' }), 'st-1'),
+        ...inStep(call('m2', { failed: false, taskId: 'task-1', text: '第二轮' }), 'st-1'),
+        ...inStep(call('m3', { failed: false, taskId: 'task-1', text: '第三轮' }), 'st-1'));
+    assert.equal(r.status, 'normal');
+});
+
+test('judgeMessageSequence：无效重试与重复循环同时存在 → 报无效重试（本项只出一条事实）', () => {
+    const r = sequenceOf(stepSpan('st-1'), stepSpan('st-2', '抢通执行'),
+        ...sequenceUnder('FFF', 'st-1'),
+        ...['S', 'S', 'S'].flatMap((c, i) => inStep(call(`b${i}`, { failed: c === 'F', to: EAST }), 'st-2')));
+    assert.equal(r.facts[0].type, 'ineffective-retry');
+    assert.equal(r.facts[0].responder, TRANSPORT);
 });
